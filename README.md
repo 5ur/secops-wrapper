@@ -294,6 +294,13 @@ retry, initialize the client with `retry_config=False` (see Retry Configuration)
 
 `SearchQuery.columnSetLabel` is documented as a label in `PreferenceSet.columnSets`;
 do not assume a `SavedColumnSet.name` is interchangeable with that label.
+
+Live qualification on 2026-11-16 verified saved-search create/list/get in one
+tenant, but PATCH attempts returned HTTP 400 `INVALID_ARGUMENT`, including a
+separate probe with matching resource identity in the body. No working PATCH
+payload was established for that tenant. `update_saved_search` propagates the API
+error; in-place updates remain unqualified for that environment.
+
 See the official [SearchQuery](https://docs.cloud.google.com/chronicle/docs/reference/rest/v1/projects.locations.instances.users.searchQueries)
 and [SavedColumnSet](https://docs.cloud.google.com/chronicle/docs/reference/rest/v1/projects.locations.instances.users.savedColumnSets)
 contracts for field meanings and permissions.
