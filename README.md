@@ -296,10 +296,13 @@ retry, initialize the client with `retry_config=False` (see Retry Configuration)
 do not assume a `SavedColumnSet.name` is interchangeable with that label.
 
 Live qualification on 2026-11-16 verified saved-search create/list/get in one
-tenant, but PATCH attempts returned HTTP 400 `INVALID_ARGUMENT`, including a
-separate probe with matching resource identity in the body. No working PATCH
-payload was established for that tenant. `update_saved_search` propagates the API
-error; in-place updates remain unqualified for that environment.
+tenant. Masked PATCH attempts returned HTTP 400 `INVALID_ARGUMENT`, including a
+probe with matching resource identity in the body. Later, two existing queries
+were updated in place using the GA PATCH endpoint with a full writable body and
+no `updateMask`; exact readback passed. That variant is permitted by the published
+contract, but is not exposed by `update_saved_search`, which still requires an
+explicit mask and propagates API errors. Its masked update path remains unqualified
+in that environment; no SDK behavior changed as part of the query repair.
 
 See the official [SearchQuery](https://docs.cloud.google.com/chronicle/docs/reference/rest/v1/projects.locations.instances.users.searchQueries)
 and [SavedColumnSet](https://docs.cloud.google.com/chronicle/docs/reference/rest/v1/projects.locations.instances.users.savedColumnSets)
