@@ -207,6 +207,16 @@ from secops.chronicle.featured_content_rules import (
 )
 from secops.chronicle.rule_validation import ValidationResult
 from secops.chronicle.search import search_udm
+from secops.chronicle.saved_search import (
+    create_saved_column_set,
+    create_saved_search,
+    get_saved_column_set,
+    get_saved_search,
+    list_saved_column_sets,
+    list_saved_searches,
+    update_saved_column_set,
+    update_saved_search,
+)
 from secops.chronicle.stats import get_stats
 from secops.chronicle.udm_mapping import (
     RowLogFormat,
@@ -228,6 +238,16 @@ from secops.chronicle.watchlist import (
 )
 
 __all__ = [
+    # Saved Search UI resources
+    "create_saved_column_set",
+    "create_saved_search",
+    "get_saved_column_set",
+    "get_saved_search",
+    "list_saved_column_sets",
+    "list_saved_searches",
+    "update_saved_column_set",
+    "update_saved_search",
+
     # Client
     "_detect_value_type",
     "ChronicleClient",

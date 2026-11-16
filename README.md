@@ -237,6 +237,71 @@ rule = chronicle.get_rule(
 )
 ```
 
+### Saved Searches and Column Sets
+
+Saved searches and saved column sets use the stable `v1` API regardless of the
+client's default API version. These are user resources: `user="me"` refers to the
+authenticated caller. Pass a single user/resource ID, not a full resource name.
+The caller needs the corresponding Google SecOps list/get/create/update access.
+
+```python
+# Each list call returns one page; callers bound any further pagination.
+page = chronicle.list_saved_searches(page_size=100)
+if page.get("nextPageToken"):
+    next_page = chronicle.list_saved_searches(
+        page_size=100, page_token=page["nextPageToken"]
+    )
+
+saved = chronicle.create_saved_search(
+    "device-inventory",
+    {
+        "displayName": "Device inventory",
+        "query": 'metadata.event_type = "ASSET_DISCOVERY"',
+        "queryType": "QUERY_TYPE_UDM_QUERY",
+        "queryLanguage": "QUERY_LANGUAGE_YL2",
+        "metadata": {"sharingMode": "MODE_PRIVATE"},
+    },
+)
+saved = chronicle.get_saved_search("device-inventory")
+chronicle.update_saved_search(
+    "device-inventory",
+    {"description": "Current device search"},
+    update_mask="description",
+)
+
+# Unlike searchQueries, savedColumnSets receives its ID from the service.
+columns = chronicle.create_saved_column_set(
+    {"displayName": "Devices", "columnIds": ["principal.hostname"]}
+)
+column_id = columns["name"].rsplit("/", 1)[-1]
+columns = chronicle.get_saved_column_set(column_id)
+chronicle.update_saved_column_set(
+    column_id, {"description": "Device columns"}, update_mask="description"
+)
+column_page = chronicle.list_saved_column_sets(page_size=100)
+```
+
+Create bodies use native API field names. Search creation requires an explicit
+`search_query_id` and a nonempty `query`; column-set creation requires
+`displayName` and `columnIds`. Updates require an explicit comma-separated mask
+of supplied fields, such as `displayName,query` or `metadata.sharingMode`. The
+sharing modes are `MODE_PRIVATE` and `MODE_SHARED_WITH_CUSTOMER`. Empty strings
+can clear text fields other than required query/column-set names. Responses,
+including metadata and page tokens, are returned unchanged; page sizes are
+1–1000. These methods add no retry loop, but the client's existing session retry
+policy still applies. For writes where an ambiguous response must not cause a
+retry, initialize the client with `retry_config=False` (see Retry Configuration).
+
+`SearchQuery.columnSetLabel` is documented as a label in `PreferenceSet.columnSets`;
+do not assume a `SavedColumnSet.name` is interchangeable with that label.
+See the official [SearchQuery](https://docs.cloud.google.com/chronicle/docs/reference/rest/v1/projects.locations.instances.users.searchQueries)
+and [SavedColumnSet](https://docs.cloud.google.com/chronicle/docs/reference/rest/v1/projects.locations.instances.users.savedColumnSets)
+contracts for field meanings and permissions.
+
+Search execution remains separate from saving a search. `chronicle.get_stats`
+also accepts optional `query_dialect="YL2"` or `query_dialect="SQL"`; omitting it
+preserves the existing API default. SQL availability depends on the service.
+
 ### Log Ingestion
 
 Ingest raw logs directly into Chronicle:
