@@ -130,6 +130,8 @@ def process_stats_results(stats: dict[str, Any]) -> dict[str, Any]:
                     values.append(float(val["doubleVal"]))
                 elif "stringVal" in val:
                     values.append(val["stringVal"])
+                elif "bytesVal" in val:
+                    values.append(val["bytesVal"])
                 elif "timestampVal" in val:
                     values.append(
                         datetime.fromisoformat(
@@ -148,6 +150,8 @@ def process_stats_results(stats: dict[str, Any]) -> dict[str, Any]:
                         list_values.append(float(list_val["doubleVal"]))
                     elif "stringVal" in list_val:
                         list_values.append(list_val["stringVal"])
+                    elif "bytesVal" in list_val:
+                        list_values.append(list_val["bytesVal"])
                     elif "timestampVal" in list_val:
                         list_values.append(
                             datetime.fromisoformat(

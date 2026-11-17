@@ -345,7 +345,10 @@ from secops.chronicle.saved_search import (
     update_saved_column_set as _update_saved_column_set,
     update_saved_search as _update_saved_search,
 )
-from secops.chronicle.stats import get_stats as _get_stats
+from secops.chronicle.stats import (
+    get_stats as _get_stats,
+    process_stats_results as _process_stats_results,
+)
 from secops.chronicle.udm_mapping import RowLogFormat
 from secops.chronicle.udm_mapping import (
     generate_udm_key_value_mappings as _generate_udm_key_value_mappings,
@@ -905,63 +908,8 @@ class ChronicleClient:
         )
 
     def _process_stats_results(self, results: dict[str, Any]) -> dict[str, Any]:
-        """Process stats search results.
-
-        Args:
-            results: Stats search results from API
-
-        Returns:
-            Processed statistics
-        """
-        processed_results = {"total_rows": 0, "columns": [], "rows": []}
-
-        # Return early if no stats results
-        if "stats" not in results or "results" not in results["stats"]:
-            return processed_results
-
-        # Extract columns
-        columns = []
-        column_data = {}
-
-        for col_data in results["stats"]["results"]:
-            col_name = col_data.get("column", "")
-            columns.append(col_name)
-
-            # Process values for this column
-            values = []
-            for val_data in col_data.get("values", []):
-                if "value" in val_data:
-                    val = val_data["value"]
-                    if "int64Val" in val:
-                        values.append(int(val["int64Val"]))
-                    elif "doubleVal" in val:
-                        values.append(float(val["doubleVal"]))
-                    elif "stringVal" in val:
-                        values.append(val["stringVal"])
-                    else:
-                        values.append(None)
-                else:
-                    values.append(None)
-
-            column_data[col_name] = values
-
-        # Build result rows
-        rows = []
-        if columns and all(col in column_data for col in columns):
-            max_rows = max(len(column_data[col]) for col in columns)
-            processed_results["total_rows"] = max_rows
-
-            for i in range(max_rows):
-                row = {}
-                for col in columns:
-                    col_values = column_data[col]
-                    row[col] = col_values[i] if i < len(col_values) else None
-                rows.append(row)
-
-        processed_results["columns"] = columns
-        processed_results["rows"] = rows
-
-        return processed_results
+        """Retain the legacy entry point with the shared typed-value processor."""
+        return _process_stats_results(results.get("stats", {}))
 
     def get_event(self, event_id: str) -> dict[str, Any]:
         """Read a parsed Event using its raw metadata.id (not its resource name)."""

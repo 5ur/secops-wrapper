@@ -1209,6 +1209,16 @@ event rather than treating every search field as a source fact.
 See Google's [event GET](https://docs.cloud.google.com/chronicle/docs/reference/rest/v1/projects.locations.instances.events/get)
 and [enriched-event API](https://docs.cloud.google.com/chronicle/docs/reference/rest/v1/projects.locations.instances.events/fetchEnrichedEvent).
 
+Live qualification on November17,2026: stable-v1 Event GET succeeded for known
+Workspace and JumpCloud events and returned UDM already containing enrichment.
+`fetch_enriched_event` returned generic HTTP400 INVALID_ARGUMENT for both same
+valid event IDs, without field details. The request binding is tested against the
+published contract, but this tenant's enrichment-provenance path remains
+unqualified; no alternate API/version/identity fallback is attempted. Do not use
+Event GET as pre-parser evidence or claim an original/enriched comparison from
+these calls. Capture the API error privately and qualify actual source payloads
+independently when needed.
+
 ### Raw Log Search
 
 Search for raw logs in Chronicle using the query language:
@@ -1234,6 +1244,12 @@ The raw-log search service can return a streamed list of progress/result chunks,
 not just one dictionary. The SDK preserves that shape, including repeated matches;
 inspect the response type, deduplicate matches by ID, and retain limit/progress
 information. Do not print entire records merely to inspect the response structure.
+
+Statistics results retain native `bytesVal` fields (such as `metadata.id`) as
+Base64 strings, including array cells. Earlier processing silently returned `None`
+for scalar bytes and dropped array bytes. Use the same raw string for Event GET;
+do not deduplicate events using a missing/decoded identifier. Both public statistics
+and the legacy client processor now share this behavior.
 
 ### Statistics Queries
 
