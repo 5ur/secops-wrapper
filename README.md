@@ -1187,6 +1187,28 @@ results = chronicle.find_udm_field_values(
 }
 ```
 
+### Event reads and enrichment provenance
+
+Use a search result's raw `udm.metadata.id`, not its full resource name or a
+pre-encoded ID. Each method makes one GET through the configured client/session;
+the SDK URL-encodes the opaque ID once and retains the server response unchanged.
+Enrichment is for the standalone event; detection-scoped enrichment is not requested.
+
+```python
+parsed = chronicle.get_event(event_id)
+enriched = chronicle.fetch_enriched_event(event_id)
+# Inspect enriched["udmEnrichedFields"] for source provenance when supplied.
+```
+
+These stable-v1 methods require `chronicle.events.get` and
+`chronicle.events.fetchEnrichedEvent` respectively. Permission/API errors propagate;
+there is no identity switch or alternate-version retry. Neither method calls credential or verification-code APIs. Returned source data
+is not sanitized: keep captures private. Event GET is parsed data, not a substitute
+for the raw log. Search output may already contain enrichment; compare the same
+event rather than treating every search field as a source fact.
+See Google's [event GET](https://docs.cloud.google.com/chronicle/docs/reference/rest/v1/projects.locations.instances.events/get)
+and [enriched-event API](https://docs.cloud.google.com/chronicle/docs/reference/rest/v1/projects.locations.instances.events/fetchEnrichedEvent).
+
 ### Raw Log Search
 
 Search for raw logs in Chronicle using the query language:
@@ -1207,6 +1229,11 @@ results = chronicle.search_raw_logs(
     page_size=20
 )
 ```
+
+The raw-log search service can return a streamed list of progress/result chunks,
+not just one dictionary. The SDK preserves that shape, including repeated matches;
+inspect the response type, deduplicate matches by ID, and retain limit/progress
+information. Do not print entire records merely to inspect the response structure.
 
 ### Statistics Queries
 

@@ -330,6 +330,10 @@ from secops.chronicle.featured_content_rules import (
 )
 from secops.chronicle.rule_validation import validate_rule as _validate_rule
 from secops.chronicle.search import search_udm as _search_udm
+from secops.chronicle.event import (
+    get_event as _get_event,
+    fetch_enriched_event as _fetch_enriched_event,
+)
 from secops.chronicle.log_search import search_raw_logs as _search_raw_logs
 from secops.chronicle.saved_search import (
     create_saved_column_set as _create_saved_column_set,
@@ -959,6 +963,14 @@ class ChronicleClient:
 
         return processed_results
 
+    def get_event(self, event_id: str) -> dict[str, Any]:
+        """Read a parsed Event using its raw metadata.id (not its resource name)."""
+        return _get_event(self, event_id)
+
+    def fetch_enriched_event(self, event_id: str) -> dict[str, Any]:
+        """Read enriched UDM and provenance for a standalone event."""
+        return _fetch_enriched_event(self, event_id)
+
     def search_udm(
         self,
         query: str,
@@ -1016,7 +1028,7 @@ class ChronicleClient:
         log_types: list[str] | None = None,
         max_aggregations_per_field: int | None = None,
         page_size: int | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, Any] | list[dict[str, Any]]:
         """Search for raw logs in Chronicle.
 
         Args:
@@ -1031,7 +1043,8 @@ class ChronicleClient:
             page_size: Optional. Maximum number of results to return.
 
         Returns:
-            Dictionary containing search results.
+            Native dictionary or streamed list of result/progress chunks.
+            Chunk matches can repeat; callers must deduplicate by match ID.
 
         Raises:
             APIError: If the API request fails.

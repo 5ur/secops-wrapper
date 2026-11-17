@@ -35,7 +35,7 @@ def search_raw_logs(
     log_types: list[str] | None = None,
     max_aggregations_per_field: int | None = None,
     page_size: int | None = None,
-) -> dict[str, Any]:
+) -> dict[str, Any] | list[dict[str, Any]]:
     """Search for raw logs in Chronicle.
 
     Args:
@@ -51,7 +51,8 @@ def search_raw_logs(
         page_size: Optional. Maximum number of results to return.
 
     Returns:
-        Dictionary containing search results.
+        Native dictionary or streamed list of result/progress chunks.
+        Chunk matches can repeat; callers must deduplicate by match ID.
 
     Raises:
         APIError: If the API request fails.
