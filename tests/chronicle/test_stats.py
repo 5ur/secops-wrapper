@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 from secops.chronicle.stats import get_stats, process_stats_results
 from secops.chronicle.models import APIVersion
+from secops.chronicle.client import ChronicleClient
 from secops.exceptions import APIError
 
 
@@ -192,6 +193,27 @@ class TestChronicleStats(unittest.TestCase):
 
         self.assertIn("API request failed", str(context.exception))
         self.assertIn("status=500", str(context.exception))
+
+    def test_bytes_values_preserve_distinct_event_ids_and_arrays(self) -> None:
+        first, second = "aWQtMQ==", "aWQtMg=="
+        stats = {"results": [
+            {"column": "event_id", "values": [
+                {"value": {"bytesVal": first}},
+                {"value": {"bytesVal": second}},
+            ]},
+            {"column": "event_ids", "values": [
+                {"list": {"values": [{"bytesVal": first}, {"bytesVal": second}]}},
+                {"list": {"values": [{"bytesVal": ""}]}},
+            ]},
+        ]}
+        result = process_stats_results(stats)
+        self.assertEqual([r["event_id"] for r in result["rows"]], [first, second])
+        self.assertEqual(result["rows"][0]["event_ids"], [first, second])
+        self.assertEqual(result["rows"][1]["event_ids"], [""])
+        self.assertEqual(
+            ChronicleClient._process_stats_results(self.mock_client, {"stats": stats}),
+            result,
+        )
 
     def test_process_stats_results_empty(self) -> None:
         result = process_stats_results({})

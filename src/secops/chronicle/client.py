@@ -330,6 +330,10 @@ from secops.chronicle.featured_content_rules import (
 )
 from secops.chronicle.rule_validation import validate_rule as _validate_rule
 from secops.chronicle.search import search_udm as _search_udm
+from secops.chronicle.event import (
+    get_event as _get_event,
+    fetch_enriched_event as _fetch_enriched_event,
+)
 from secops.chronicle.log_search import search_raw_logs as _search_raw_logs
 from secops.chronicle.saved_search import (
     create_saved_column_set as _create_saved_column_set,
@@ -341,7 +345,10 @@ from secops.chronicle.saved_search import (
     update_saved_column_set as _update_saved_column_set,
     update_saved_search as _update_saved_search,
 )
-from secops.chronicle.stats import get_stats as _get_stats
+from secops.chronicle.stats import (
+    get_stats as _get_stats,
+    process_stats_results as _process_stats_results,
+)
 from secops.chronicle.udm_mapping import RowLogFormat
 from secops.chronicle.udm_mapping import (
     generate_udm_key_value_mappings as _generate_udm_key_value_mappings,
@@ -901,63 +908,16 @@ class ChronicleClient:
         )
 
     def _process_stats_results(self, results: dict[str, Any]) -> dict[str, Any]:
-        """Process stats search results.
+        """Retain the legacy entry point with the shared typed-value processor."""
+        return _process_stats_results(results.get("stats", {}))
 
-        Args:
-            results: Stats search results from API
+    def get_event(self, event_id: str) -> dict[str, Any]:
+        """Read a parsed Event using its raw metadata.id (not its resource name)."""
+        return _get_event(self, event_id)
 
-        Returns:
-            Processed statistics
-        """
-        processed_results = {"total_rows": 0, "columns": [], "rows": []}
-
-        # Return early if no stats results
-        if "stats" not in results or "results" not in results["stats"]:
-            return processed_results
-
-        # Extract columns
-        columns = []
-        column_data = {}
-
-        for col_data in results["stats"]["results"]:
-            col_name = col_data.get("column", "")
-            columns.append(col_name)
-
-            # Process values for this column
-            values = []
-            for val_data in col_data.get("values", []):
-                if "value" in val_data:
-                    val = val_data["value"]
-                    if "int64Val" in val:
-                        values.append(int(val["int64Val"]))
-                    elif "doubleVal" in val:
-                        values.append(float(val["doubleVal"]))
-                    elif "stringVal" in val:
-                        values.append(val["stringVal"])
-                    else:
-                        values.append(None)
-                else:
-                    values.append(None)
-
-            column_data[col_name] = values
-
-        # Build result rows
-        rows = []
-        if columns and all(col in column_data for col in columns):
-            max_rows = max(len(column_data[col]) for col in columns)
-            processed_results["total_rows"] = max_rows
-
-            for i in range(max_rows):
-                row = {}
-                for col in columns:
-                    col_values = column_data[col]
-                    row[col] = col_values[i] if i < len(col_values) else None
-                rows.append(row)
-
-        processed_results["columns"] = columns
-        processed_results["rows"] = rows
-
-        return processed_results
+    def fetch_enriched_event(self, event_id: str) -> dict[str, Any]:
+        """Read enriched UDM and provenance for a standalone event."""
+        return _fetch_enriched_event(self, event_id)
 
     def search_udm(
         self,
@@ -1016,7 +976,7 @@ class ChronicleClient:
         log_types: list[str] | None = None,
         max_aggregations_per_field: int | None = None,
         page_size: int | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, Any] | list[dict[str, Any]]:
         """Search for raw logs in Chronicle.
 
         Args:
@@ -1031,7 +991,8 @@ class ChronicleClient:
             page_size: Optional. Maximum number of results to return.
 
         Returns:
-            Dictionary containing search results.
+            Native dictionary or streamed list of result/progress chunks.
+            Chunk matches can repeat; callers must deduplicate by match ID.
 
         Raises:
             APIError: If the API request fails.
