@@ -13,6 +13,19 @@ from secops.chronicle.models import APIVersion
 from secops.chronicle.stats import get_stats
 from secops.exceptions import APIError
 
+REPLACEMENT = {
+    "query": "principal.hostname = ${HOSTNAME}",
+    "displayName": "Test",
+    "description": "",
+    "metadata": {"sharingMode": "MODE_SHARED_WITH_CUSTOMER"},
+    "placeholderNames": ["HOSTNAME"],
+    "placeholderDescriptions": ["Host name"],
+    "queryId": "AQIDBAUGBwgJCgsMDQ4PEA==",
+    "queryLanguage": "QUERY_LANGUAGE_YL2",
+    "queryType": "QUERY_TYPE_UDM_QUERY",
+    "userId": "user-1",
+}
+
 
 class SavedSearchTests(unittest.TestCase):
     def setUp(self):
@@ -78,6 +91,15 @@ class SavedSearchTests(unittest.TestCase):
                 "searchQueries/query-1",
                 {"updateMask": "description"},
                 {"description": ""},
+            ),
+            (
+                "replace_saved_search",
+                ("query-1", REPLACEMENT),
+                {},
+                "PATCH",
+                "searchQueries/query-1",
+                None,
+                REPLACEMENT,
             ),
             (
                 "list_saved_column_sets",
@@ -161,6 +183,43 @@ class SavedSearchTests(unittest.TestCase):
         url = self.client.session.request.call_args.kwargs["url"]
         self.assertIn("/users/user%2Btest%40example.com/searchQueries/query-1", url)
 
+    def test_replace_rejects_invalid_body_or_path_without_request(self):
+        missing_descriptions = REPLACEMENT.copy()
+        missing_descriptions.pop("placeholderDescriptions")
+        for query_id, body, user in (
+            ("query-1", {"query": "x"}, "me"),
+            ("query-1", {"metadata": REPLACEMENT["metadata"]}, "me"),
+            ("query-1", {**REPLACEMENT, "query": " "}, "me"),
+            ("query-1", {**REPLACEMENT, "metadata": {"owner": True}}, "me"),
+            ("query-1", {**REPLACEMENT, "name": "server-generated"}, "me"),
+            ("query-1", {**REPLACEMENT, "placeholderDescriptions": []}, "me"),
+            ("query-1", missing_descriptions, "me"),
+            ("query-1", {**REPLACEMENT, "metadata": {}}, "me"),
+            ("a/b", REPLACEMENT, "me"),
+            ("query-1", REPLACEMENT, "a/b"),
+        ):
+            with self.subTest(body=body, user=user), self.assertRaises(ValueError):
+                saved_search.replace_saved_search(
+                    self.client, query_id, body, user=user
+                )
+        self.client.session.request.assert_not_called()
+
+    def test_replace_accepts_search_without_placeholders(self):
+        body = {
+            "query": 'metadata.log_type = "TEST"',
+            "metadata": {"sharingMode": "MODE_PRIVATE"},
+        }
+        saved_search.replace_saved_search(self.client, "query-1", body)
+        self.assert_request("PATCH", "searchQueries/query-1", body=body)
+
+    def test_replace_propagates_failure_without_fallback(self):
+        self.client.session.request.side_effect = requests.ConnectionError(
+            "disconnected"
+        )
+        with self.assertRaisesRegex(APIError, "ConnectionError"):
+            saved_search.replace_saved_search(self.client, "query-1", REPLACEMENT)
+        self.client.session.request.assert_called_once()
+
     def test_bad_ids_and_users_never_issue_request(self):
         invalid = [
             "",
@@ -225,6 +284,7 @@ class SavedSearchTests(unittest.TestCase):
             with self.subTest(body=body), self.assertRaises(ValueError):
                 saved_search.create_saved_column_set(self.client, body)
         for mask in (
+            None,
             "",
             "*",
             "name",
@@ -278,6 +338,7 @@ class SavedSearchTests(unittest.TestCase):
                 ("id", {"query": "x"}),
                 {"user": "me", "update_mask": "query"},
             ),
+            ("replace_saved_search", ("id", REPLACEMENT), {"user": "me"}),
             (
                 "list_saved_column_sets",
                 (),

@@ -215,6 +215,7 @@ from secops.chronicle.saved_search import (
     get_saved_search,
     list_saved_column_sets,
     list_saved_searches,
+    replace_saved_search,
     update_saved_column_set,
     update_saved_search,
 )
@@ -248,6 +249,7 @@ __all__ = [
     "get_saved_search",
     "list_saved_column_sets",
     "list_saved_searches",
+    "replace_saved_search",
     "update_saved_column_set",
     "update_saved_search",
 

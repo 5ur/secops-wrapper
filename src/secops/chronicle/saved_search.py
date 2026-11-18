@@ -74,7 +74,7 @@ def _page_params(page_size: int, page_token: str | None) -> dict[str, Any]:
     return params
 
 
-def _validate_body(body: dict[str, Any], fields: set[str], *, creating: bool) -> None:
+def _validate_body(body: dict[str, Any], fields: set[str], *, full_body: bool) -> None:
     if not isinstance(body, dict) or not body or set(body) - fields:
         raise ValueError("body must contain supported writable resource fields")
     for field, value in body.items():
@@ -116,7 +116,7 @@ def _validate_body(body: dict[str, Any], fields: set[str], *, creating: bool) ->
         raise ValueError(
             "placeholderNames and placeholderDescriptions must have equal lengths"
         )
-    if creating:
+    if full_body:
         required = (
             {"query"} if fields is _SEARCH_FIELDS else {"displayName", "columnIds"}
         )
@@ -182,7 +182,7 @@ def create_saved_search(
 ) -> dict[str, Any]:
     """Create a saved search with an explicit ID and native SearchQuery fields."""
     query_id = _segment(search_query_id, "search_query_id")
-    _validate_body(body, _SEARCH_FIELDS, creating=True)
+    _validate_body(body, _SEARCH_FIELDS, full_body=True)
     return chronicle_request(
         client,
         "POST",
@@ -203,14 +203,52 @@ def update_saved_search(
     user: str = "me",
 ) -> dict[str, Any]:
     """Patch only explicitly masked fields; use empty strings to clear text."""
+    _validate_body(body, _SEARCH_FIELDS, full_body=False)
+    return _patch_saved_search(
+        client,
+        search_query_id,
+        body,
+        user=user,
+        params={"updateMask": _update_mask(update_mask, body)},
+    )
+
+
+def replace_saved_search(
+    client: "ChronicleClient",
+    search_query_id: str,
+    body: dict[str, Any],
+    *,
+    user: str = "me",
+) -> dict[str, Any]:
+    """Patch a complete writable SearchQuery without a field mask.
+
+    Supply all writable fields to retain, including the query and sharing mode.
+    Omitted fields can reset, and this operation does not check for stale data.
+    """
+    _validate_body(body, _SEARCH_FIELDS, full_body=True)
+    if "sharingMode" not in body.get("metadata", {}):
+        raise ValueError("replacement requires metadata.sharingMode")
+    if bool(body.get("placeholderNames")) != bool(body.get("placeholderDescriptions")):
+        raise ValueError("replacement requires both populated placeholder lists")
+    return _patch_saved_search(client, search_query_id, body, user=user, params=None)
+
+
+def _patch_saved_search(
+    client: "ChronicleClient",
+    search_query_id: str,
+    body: dict[str, Any],
+    *,
+    user: str,
+    params: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Send a saved-search update through the stable API."""
     query_id = _segment(search_query_id, "search_query_id")
-    _validate_body(body, _SEARCH_FIELDS, creating=False)
     return chronicle_request(
         client,
         "PATCH",
         f"{_collection(user, 'searchQueries')}/{query_id}",
         api_version=APIVersion.V1,
-        params={"updateMask": _update_mask(update_mask, body)},
+        params=params,
         json=body,
         error_message="Failed to update saved search",
     )
@@ -257,7 +295,7 @@ def create_saved_column_set(
     user: str = "me",
 ) -> dict[str, Any]:
     """Create a column set; the service assigns its resource ID."""
-    _validate_body(body, _COLUMN_FIELDS, creating=True)
+    _validate_body(body, _COLUMN_FIELDS, full_body=True)
     return chronicle_request(
         client,
         "POST",
@@ -278,7 +316,7 @@ def update_saved_column_set(
 ) -> dict[str, Any]:
     """Patch only explicitly masked column-set fields."""
     column_id = _segment(column_set_id, "column_set_id")
-    _validate_body(body, _COLUMN_FIELDS, creating=False)
+    _validate_body(body, _COLUMN_FIELDS, full_body=False)
     return chronicle_request(
         client,
         "PATCH",

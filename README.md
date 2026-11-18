@@ -283,9 +283,10 @@ column_page = chronicle.list_saved_column_sets(page_size=100)
 
 Create bodies use native API field names. Search creation requires an explicit
 `search_query_id` and a nonempty `query`; column-set creation requires
-`displayName` and `columnIds`. Updates require an explicit comma-separated mask
-of supplied fields, such as `displayName,query` or `metadata.sharingMode`. The
-sharing modes are `MODE_PRIVATE` and `MODE_SHARED_WITH_CUSTOMER`. Empty strings
+`displayName` and `columnIds`. The `update_*` methods require an explicit
+comma-separated mask of supplied fields, such as `displayName,query` or
+`metadata.sharingMode`. The sharing modes are `MODE_PRIVATE` and
+`MODE_SHARED_WITH_CUSTOMER`. Empty strings
 can clear text fields other than required query/column-set names. Responses,
 including metadata and page tokens, are returned unchanged; page sizes are
 1–1000. These methods add no retry loop, but the client's existing session retry
@@ -299,10 +300,26 @@ Live qualification on 2026-11-16 verified saved-search create/list/get in one
 tenant. Masked PATCH attempts returned HTTP 400 `INVALID_ARGUMENT`, including a
 probe with matching resource identity in the body. Later, two existing queries
 were updated in place using the GA PATCH endpoint with a full writable body and
-no `updateMask`; exact readback passed. That variant is permitted by the published
-contract, but is not exposed by `update_saved_search`, which still requires an
-explicit mask and propagates API errors. Its masked update path remains unqualified
-in that environment; no SDK behavior changed as part of the query repair.
+no `updateMask`. Exact readback passed. `replace_saved_search` exposes that
+request shape explicitly, and `update_saved_search` still propagates masked
+update errors. The replacement helper has mock transport coverage.
+
+Use `replace_saved_search` when intentionally sending the full writable state.
+It requires a nonempty query and explicit `metadata.sharingMode`. Omitted
+writable fields can reset, so start from a fresh read and carry forward the
+fields you want to keep. When the query uses placeholders, supply both lists
+in matching order. Leave out the output-only resource name and nested metadata
+fields other than `sharingMode`.
+This read and write can race with an edit by another operator. Coordinate edits
+and read back the saved search before retrying after an ambiguous response.
+
+```python
+saved = chronicle.get_saved_search("device-inventory")
+body = {key: value for key, value in saved.items() if key not in ("name", "metadata")}
+body["metadata"] = {"sharingMode": saved["metadata"]["sharingMode"]}
+body["description"] = "Current device search"
+chronicle.replace_saved_search("device-inventory", body)
+```
 
 See the official [SearchQuery](https://docs.cloud.google.com/chronicle/docs/reference/rest/v1/projects.locations.instances.users.searchQueries)
 and [SavedColumnSet](https://docs.cloud.google.com/chronicle/docs/reference/rest/v1/projects.locations.instances.users.savedColumnSets)

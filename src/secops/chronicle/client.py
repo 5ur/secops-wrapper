@@ -342,6 +342,7 @@ from secops.chronicle.saved_search import (
     get_saved_search as _get_saved_search,
     list_saved_column_sets as _list_saved_column_sets,
     list_saved_searches as _list_saved_searches,
+    replace_saved_search as _replace_saved_search,
     update_saved_column_set as _update_saved_column_set,
     update_saved_search as _update_saved_search,
 )
@@ -5032,6 +5033,12 @@ class ChronicleClient:
         return _update_saved_search(
             self, search_query_id, body, update_mask=update_mask, user=user
         )
+
+    def replace_saved_search(
+        self, search_query_id: str, body: dict[str, Any], *, user: str = "me"
+    ) -> dict[str, Any]:
+        """Replace writable saved-search fields, with no mask or stale-read check."""
+        return _replace_saved_search(self, search_query_id, body, user=user)
 
     def list_saved_column_sets(
         self, *, user: str = "me", page_size: int = 100, page_token: str | None = None
