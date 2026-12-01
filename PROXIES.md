@@ -4,10 +4,10 @@ The SecOps SDK supports HTTP/HTTPS proxies through standard environment variable
 
 ## Table of Contents
 - [Basic Proxy Configuration](#basic-proxy-configuration)
-- [Authentication Methods](#authentication-methods)
-- [Environment Variables](#environment-variables)
+- [Authentication Methods](#authentication)
+- [Environment Variables](#environment-variables-reference)
 - [Programmatic Configuration](#programmatic-configuration)
-- [SSL/TLS Certificates](#ssltls-certificates)
+- [SSL/TLS Certificates](#ssltls-configuration)
 - [Troubleshooting](#troubleshooting)
 
 ## Basic Proxy Configuration
@@ -91,30 +91,26 @@ client = SecOpsClient(credentials=your_credentials)  # Uses proxy
 
 ### Custom Certificates
 
-If your proxy uses custom SSL certificates:
+For a proxy using a private CA, configure the trusted CA bundle before creating
+the client:
 
 ```python
 import os
 
-# Option 1: Specify CA certificate
-os.environ['REQUESTS_CA_BUNDLE'] = '/path/to/your/cert.pem'
-
-# Option 2: Specify CA certificate directory
-os.environ['REQUESTS_CA_PATH'] = '/path/to/your/certs/dir'
+os.environ['REQUESTS_CA_BUNDLE'] = '/path/to/your/ca-bundle.pem'
 ```
 
-### Self-signed Certificates (Not Recommended for Production)
+Requests also accepts a certificate directory through `REQUESTS_CA_BUNDLE`; the
+directory must first be processed with OpenSSL's `c_rehash`. There is no
+`REQUESTS_CA_PATH` setting. See [Requests certificate verification](https://requests.readthedocs.io/en/stable/user/advanced/#ssl-cert-verification).
 
-```python
-import os
-import urllib3
+### Certificate Verification Failures
 
-# Disable SSL verification warnings
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-
-# Set verify=False in your requests (NOT recommended for production)
-os.environ['PYTHONWARNINGS'] = 'ignore:Unverified HTTPS request'
-```
+Keep certificate and hostname verification enabled. For a self-signed or private
+CA certificate, obtain the intended trust certificate from the proxy owner and
+configure the bundle above. Check expiry and hostname mismatches separately.
+Suppressing TLS warnings does not repair trust; do not use `verify=False` to
+work around authentication or certificate errors.
 
 ## Required Proxy Access
 
@@ -163,8 +159,7 @@ logging.getLogger("urllib3").setLevel(logging.DEBUG)
 | `HTTP_PROXY` | Proxy for HTTP traffic |
 | `HTTPS_PROXY` | Proxy for HTTPS traffic |
 | `NO_PROXY` | Comma-separated list of hosts to exclude from proxying |
-| `REQUESTS_CA_BUNDLE` | Path to CA certificate bundle |
-| `REQUESTS_CA_PATH` | Path to directory containing CA certificates |
+| `REQUESTS_CA_BUNDLE` | Path to a trusted CA bundle or an OpenSSL-processed certificate directory |
 
 ## Best Practices
 
