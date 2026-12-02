@@ -37,6 +37,7 @@ def get_stats(
     max_events: int = 10000,
     case_insensitive: bool = True,
     max_attempts: int = 30,
+    query_dialect: str | None = None,
 ) -> dict[str, Any]:
     """
     Get statistics from a Chronicle search query using
@@ -53,6 +54,7 @@ def get_stats(
         case_insensitive: Whether to perform case-insensitive search
                 (legacy parameter, not used by new API)
         max_attempts: Legacy parameter kept for backwards compatibility
+        query_dialect: Optional YL2 or SQL dialect; omitted preserves API default
 
     Returns:
         Dictionary with search statistics including columns, rows,
@@ -71,6 +73,10 @@ def get_stats(
         "timeRange.end_time": end_time.strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
         "limit": max_values,  # Limit to specified number of results
     }
+    if query_dialect is not None:
+        if query_dialect not in {"YL2", "SQL"}:
+            raise ValueError("query_dialect must be YL2 or SQL")
+        params["queryDialect"] = query_dialect
 
     results = chronicle_request(
         client,
@@ -124,6 +130,8 @@ def process_stats_results(stats: dict[str, Any]) -> dict[str, Any]:
                     values.append(float(val["doubleVal"]))
                 elif "stringVal" in val:
                     values.append(val["stringVal"])
+                elif "bytesVal" in val:
+                    values.append(val["bytesVal"])
                 elif "timestampVal" in val:
                     values.append(
                         datetime.fromisoformat(
@@ -142,6 +150,8 @@ def process_stats_results(stats: dict[str, Any]) -> dict[str, Any]:
                         list_values.append(float(list_val["doubleVal"]))
                     elif "stringVal" in list_val:
                         list_values.append(list_val["stringVal"])
+                    elif "bytesVal" in list_val:
+                        list_values.append(list_val["bytesVal"])
                     elif "timestampVal" in list_val:
                         list_values.append(
                             datetime.fromisoformat(

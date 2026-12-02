@@ -330,8 +330,26 @@ from secops.chronicle.featured_content_rules import (
 )
 from secops.chronicle.rule_validation import validate_rule as _validate_rule
 from secops.chronicle.search import search_udm as _search_udm
+from secops.chronicle.event import (
+    get_event as _get_event,
+    fetch_enriched_event as _fetch_enriched_event,
+)
 from secops.chronicle.log_search import search_raw_logs as _search_raw_logs
-from secops.chronicle.stats import get_stats as _get_stats
+from secops.chronicle.saved_search import (
+    create_saved_column_set as _create_saved_column_set,
+    create_saved_search as _create_saved_search,
+    get_saved_column_set as _get_saved_column_set,
+    get_saved_search as _get_saved_search,
+    list_saved_column_sets as _list_saved_column_sets,
+    list_saved_searches as _list_saved_searches,
+    replace_saved_search as _replace_saved_search,
+    update_saved_column_set as _update_saved_column_set,
+    update_saved_search as _update_saved_search,
+)
+from secops.chronicle.stats import (
+    get_stats as _get_stats,
+    process_stats_results as _process_stats_results,
+)
 from secops.chronicle.udm_mapping import RowLogFormat
 from secops.chronicle.udm_mapping import (
     generate_udm_key_value_mappings as _generate_udm_key_value_mappings,
@@ -853,6 +871,7 @@ class ChronicleClient:
         max_events: int = 10000,
         case_insensitive: bool = True,
         max_attempts: int = 30,
+        query_dialect: str | None = None,
     ) -> dict[str, Any]:
         """Get statistics from a Chronicle search query.
 
@@ -865,6 +884,7 @@ class ChronicleClient:
             max_events: Maximum number of events to process
             case_insensitive: Whether to perform case-insensitive search
             max_attempts: Maximum number of polling attempts (deprecated)
+            query_dialect: Optional YL2 or SQL dialect; omitted preserves API default
 
         Returns:
             Dictionary with search statistics containing:
@@ -885,66 +905,20 @@ class ChronicleClient:
             max_events,
             case_insensitive,
             max_attempts,
+            query_dialect=query_dialect,
         )
 
     def _process_stats_results(self, results: dict[str, Any]) -> dict[str, Any]:
-        """Process stats search results.
+        """Retain the legacy entry point with the shared typed-value processor."""
+        return _process_stats_results(results.get("stats", {}))
 
-        Args:
-            results: Stats search results from API
+    def get_event(self, event_id: str) -> dict[str, Any]:
+        """Read a parsed Event using its raw metadata.id (not its resource name)."""
+        return _get_event(self, event_id)
 
-        Returns:
-            Processed statistics
-        """
-        processed_results = {"total_rows": 0, "columns": [], "rows": []}
-
-        # Return early if no stats results
-        if "stats" not in results or "results" not in results["stats"]:
-            return processed_results
-
-        # Extract columns
-        columns = []
-        column_data = {}
-
-        for col_data in results["stats"]["results"]:
-            col_name = col_data.get("column", "")
-            columns.append(col_name)
-
-            # Process values for this column
-            values = []
-            for val_data in col_data.get("values", []):
-                if "value" in val_data:
-                    val = val_data["value"]
-                    if "int64Val" in val:
-                        values.append(int(val["int64Val"]))
-                    elif "doubleVal" in val:
-                        values.append(float(val["doubleVal"]))
-                    elif "stringVal" in val:
-                        values.append(val["stringVal"])
-                    else:
-                        values.append(None)
-                else:
-                    values.append(None)
-
-            column_data[col_name] = values
-
-        # Build result rows
-        rows = []
-        if columns and all(col in column_data for col in columns):
-            max_rows = max(len(column_data[col]) for col in columns)
-            processed_results["total_rows"] = max_rows
-
-            for i in range(max_rows):
-                row = {}
-                for col in columns:
-                    col_values = column_data[col]
-                    row[col] = col_values[i] if i < len(col_values) else None
-                rows.append(row)
-
-        processed_results["columns"] = columns
-        processed_results["rows"] = rows
-
-        return processed_results
+    def fetch_enriched_event(self, event_id: str) -> dict[str, Any]:
+        """Read enriched UDM and provenance for a standalone event."""
+        return _fetch_enriched_event(self, event_id)
 
     def search_udm(
         self,
@@ -1003,7 +977,7 @@ class ChronicleClient:
         log_types: list[str] | None = None,
         max_aggregations_per_field: int | None = None,
         page_size: int | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, Any] | list[dict[str, Any]]:
         """Search for raw logs in Chronicle.
 
         Args:
@@ -1018,7 +992,8 @@ class ChronicleClient:
             page_size: Optional. Maximum number of results to return.
 
         Returns:
-            Dictionary containing search results.
+            Native dictionary or streamed list of result/progress chunks.
+            Chunk matches can repeat; callers must deduplicate by match ID.
 
         Raises:
             APIError: If the API request fails.
@@ -5024,4 +4999,76 @@ class ChronicleClient:
             alerting=alerting,
             archived=archived,
             run_frequency=run_frequency,
+        )
+
+    def list_saved_searches(
+        self, *, user: str = "me", page_size: int = 100, page_token: str | None = None
+    ) -> dict[str, Any]:
+        """Return one page of user saved searches, including nextPageToken."""
+        return _list_saved_searches(
+            self, user=user, page_size=page_size, page_token=page_token
+        )
+
+    def get_saved_search(
+        self, search_query_id: str, *, user: str = "me"
+    ) -> dict[str, Any]:
+        """Get a saved search by resource ID."""
+        return _get_saved_search(self, search_query_id, user=user)
+
+    def create_saved_search(
+        self, search_query_id: str, body: dict[str, Any], *, user: str = "me"
+    ) -> dict[str, Any]:
+        """Create a saved search from native SearchQuery fields."""
+        return _create_saved_search(self, search_query_id, body, user=user)
+
+    def update_saved_search(
+        self,
+        search_query_id: str,
+        body: dict[str, Any],
+        *,
+        update_mask: str,
+        user: str = "me",
+    ) -> dict[str, Any]:
+        """Patch the supplied saved-search fields selected by update_mask."""
+        return _update_saved_search(
+            self, search_query_id, body, update_mask=update_mask, user=user
+        )
+
+    def replace_saved_search(
+        self, search_query_id: str, body: dict[str, Any], *, user: str = "me"
+    ) -> dict[str, Any]:
+        """Replace writable saved-search fields, with no mask or stale-read check."""
+        return _replace_saved_search(self, search_query_id, body, user=user)
+
+    def list_saved_column_sets(
+        self, *, user: str = "me", page_size: int = 100, page_token: str | None = None
+    ) -> dict[str, Any]:
+        """Return one page of user column sets, including nextPageToken."""
+        return _list_saved_column_sets(
+            self, user=user, page_size=page_size, page_token=page_token
+        )
+
+    def get_saved_column_set(
+        self, column_set_id: str, *, user: str = "me"
+    ) -> dict[str, Any]:
+        """Get a column set by its server-assigned resource ID."""
+        return _get_saved_column_set(self, column_set_id, user=user)
+
+    def create_saved_column_set(
+        self, body: dict[str, Any], *, user: str = "me"
+    ) -> dict[str, Any]:
+        """Create a column set from native SavedColumnSet fields."""
+        return _create_saved_column_set(self, body, user=user)
+
+    def update_saved_column_set(
+        self,
+        column_set_id: str,
+        body: dict[str, Any],
+        *,
+        update_mask: str,
+        user: str = "me",
+    ) -> dict[str, Any]:
+        """Patch the supplied column-set fields selected by update_mask."""
+        return _update_saved_column_set(
+            self, column_set_id, body, update_mask=update_mask, user=user
         )

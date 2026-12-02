@@ -237,6 +237,98 @@ rule = chronicle.get_rule(
 )
 ```
 
+### Saved Searches and Column Sets
+
+Saved searches and saved column sets use the stable `v1` API regardless of the
+client's default API version. These are user resources: `user="me"` refers to the
+authenticated caller. Pass a single user/resource ID, not a full resource name.
+The caller needs the corresponding Google SecOps list/get/create/update access.
+
+```python
+# Each list call returns one page; callers bound any further pagination.
+page = chronicle.list_saved_searches(page_size=100)
+if page.get("nextPageToken"):
+    next_page = chronicle.list_saved_searches(
+        page_size=100, page_token=page["nextPageToken"]
+    )
+
+saved = chronicle.create_saved_search(
+    "device-inventory",
+    {
+        "displayName": "Device inventory",
+        "query": 'metadata.event_type = "ASSET_DISCOVERY"',
+        "queryType": "QUERY_TYPE_UDM_QUERY",
+        "queryLanguage": "QUERY_LANGUAGE_YL2",
+        "metadata": {"sharingMode": "MODE_PRIVATE"},
+    },
+)
+saved = chronicle.get_saved_search("device-inventory")
+chronicle.update_saved_search(
+    "device-inventory",
+    {"description": "Current device search"},
+    update_mask="description",
+)
+
+# Unlike searchQueries, savedColumnSets receives its ID from the service.
+columns = chronicle.create_saved_column_set(
+    {"displayName": "Devices", "columnIds": ["principal.hostname"]}
+)
+column_id = columns["name"].rsplit("/", 1)[-1]
+columns = chronicle.get_saved_column_set(column_id)
+chronicle.update_saved_column_set(
+    column_id, {"description": "Device columns"}, update_mask="description"
+)
+column_page = chronicle.list_saved_column_sets(page_size=100)
+```
+
+Create bodies use native API field names. Search creation requires an explicit
+`search_query_id` and a nonempty `query`; column-set creation requires
+`displayName` and `columnIds`. The `update_*` methods require an explicit
+comma-separated mask of supplied fields, such as `displayName,query` or
+`metadata.sharingMode`. The sharing modes are `MODE_PRIVATE` and
+`MODE_SHARED_WITH_CUSTOMER`. Empty strings
+can clear text fields other than required query/column-set names. Responses,
+including metadata and page tokens, are returned unchanged; page sizes are
+1–1000. These methods add no retry loop, but the client's existing session retry
+policy still applies. For writes where an ambiguous response must not cause a
+retry, initialize the client with `retry_config=False` (see Retry Configuration).
+
+`SearchQuery.columnSetLabel` is documented as a label in `PreferenceSet.columnSets`;
+do not assume a `SavedColumnSet.name` is interchangeable with that label.
+
+Live qualification on 2026-11-16 verified saved-search create/list/get in one
+tenant. Masked PATCH attempts returned HTTP 400 `INVALID_ARGUMENT`, including a
+probe with matching resource identity in the body. Later, two existing queries
+were updated in place using the GA PATCH endpoint with a full writable body and
+no `updateMask`. Exact readback passed. `replace_saved_search` exposes that
+request shape explicitly, and `update_saved_search` still propagates masked
+update errors. The replacement helper has mock transport coverage.
+
+Use `replace_saved_search` when intentionally sending the full writable state.
+It requires a nonempty query and explicit `metadata.sharingMode`. Omitted
+writable fields can reset, so start from a fresh read and carry forward the
+fields you want to keep. When the query uses placeholders, supply both lists
+in matching order. Leave out the output-only resource name and nested metadata
+fields other than `sharingMode`.
+This read and write can race with an edit by another operator. Coordinate edits
+and read back the saved search before retrying after an ambiguous response.
+
+```python
+saved = chronicle.get_saved_search("device-inventory")
+body = {key: value for key, value in saved.items() if key not in ("name", "metadata")}
+body["metadata"] = {"sharingMode": saved["metadata"]["sharingMode"]}
+body["description"] = "Current device search"
+chronicle.replace_saved_search("device-inventory", body)
+```
+
+See the official [SearchQuery](https://docs.cloud.google.com/chronicle/docs/reference/rest/v1/projects.locations.instances.users.searchQueries)
+and [SavedColumnSet](https://docs.cloud.google.com/chronicle/docs/reference/rest/v1/projects.locations.instances.users.savedColumnSets)
+contracts for field meanings and permissions.
+
+Search execution remains separate from saving a search. `chronicle.get_stats`
+also accepts optional `query_dialect="YL2"` or `query_dialect="SQL"`; omitting it
+preserves the existing API default. SQL availability depends on the service.
+
 ### Log Ingestion
 
 Ingest raw logs directly into Chronicle:
@@ -1112,6 +1204,38 @@ results = chronicle.find_udm_field_values(
 }
 ```
 
+### Event reads and enrichment provenance
+
+Use a search result's raw `udm.metadata.id`, not its full resource name or a
+pre-encoded ID. Each method makes one GET through the configured client/session;
+the SDK URL-encodes the opaque ID once and retains the server response unchanged.
+Enrichment is for the standalone event; detection-scoped enrichment is not requested.
+
+```python
+parsed = chronicle.get_event(event_id)
+enriched = chronicle.fetch_enriched_event(event_id)
+# Inspect enriched["udmEnrichedFields"] for source provenance when supplied.
+```
+
+These stable-v1 methods require `chronicle.events.get` and
+`chronicle.events.fetchEnrichedEvent` respectively. Permission/API errors propagate;
+there is no identity switch or alternate-version retry. Neither method calls credential or verification-code APIs. Returned source data
+is not sanitized: keep captures private. Event GET is parsed data, not a substitute
+for the raw log. Search output may already contain enrichment; compare the same
+event rather than treating every search field as a source fact.
+See Google's [event GET](https://docs.cloud.google.com/chronicle/docs/reference/rest/v1/projects.locations.instances.events/get)
+and [enriched-event API](https://docs.cloud.google.com/chronicle/docs/reference/rest/v1/projects.locations.instances.events/fetchEnrichedEvent).
+
+Live qualification on November17,2026: stable-v1 Event GET succeeded for known
+Workspace and JumpCloud events and returned UDM already containing enrichment.
+`fetch_enriched_event` returned generic HTTP400 INVALID_ARGUMENT for both same
+valid event IDs, without field details. The request binding is tested against the
+published contract, but this tenant's enrichment-provenance path remains
+unqualified; no alternate API/version/identity fallback is attempted. Do not use
+Event GET as pre-parser evidence or claim an original/enriched comparison from
+these calls. Capture the API error privately and qualify actual source payloads
+independently when needed.
+
 ### Raw Log Search
 
 Search for raw logs in Chronicle using the query language:
@@ -1132,6 +1256,17 @@ results = chronicle.search_raw_logs(
     page_size=20
 )
 ```
+
+The raw-log search service can return a streamed list of progress/result chunks,
+not just one dictionary. The SDK preserves that shape, including repeated matches;
+inspect the response type, deduplicate matches by ID, and retain limit/progress
+information. Do not print entire records merely to inspect the response structure.
+
+Statistics results retain native `bytesVal` fields (such as `metadata.id`) as
+Base64 strings, including array cells. Earlier processing silently returned `None`
+for scalar bytes and dropped array bytes. Use the same raw string for Event GET;
+do not deduplicate events using a missing/decoded identifier. Both public statistics
+and the legacy client processor now share this behavior.
 
 ### Statistics Queries
 
