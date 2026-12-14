@@ -1,10 +1,9 @@
 # Google SecOps SDK for Python
 
-[![PyPI version](https://img.shields.io/pypi/v/secops.svg)](https://pypi.org/project/secops/)
-[![Maintenance](https://img.shields.io/badge/Repo%20Status-Maintenance%20Mode-yellow.svg)](https://github.com/google/secops-wrapper)
-
-> [!WARNING]
-> **Maintenance Mode Notice:** The `secops-wrapper` project is currently in maintenance mode. We are no longer accepting new feature requests or actively developing new features. However, we will continue to review and provide critical security patches and stability updates.
+This is the **5ur fork** of [Google's SDK](https://github.com/google/secops-wrapper).
+It adds saved searches, column sets, event reads and fixes to statistics handling.
+Google maintains the upstream project for security and stability updates.
+We review those changes before merging them into this fork.
 
 A Python SDK for interacting with Google Security Operations products, currently supporting Chronicle/SecOps SIEM.
 This wraps the API for common use cases, including UDM searches, entity lookups, IoCs, alert management, case management, and detection rule management.
@@ -35,9 +34,8 @@ Follow these steps to ensure your environment is properly configured:
 
 ## Installation
 
-```bash
-pip install secops
-```
+[Install the verified fork wheel](RELEASE.md#install-or-roll-back) and run
+`secops --version`. The package on PyPI is Google's build.
 
 ## Command Line Interface
 
@@ -51,7 +49,7 @@ secops config set --customer-id "your-instance-id" --project-id "your-project-id
 secops search --query "metadata.event_type = \"NETWORK_CONNECTION\""
 ```
 
-For detailed CLI documentation and examples, see the [CLI Documentation](https://github.com/google/secops-wrapper/blob/main/CLI.md).
+For detailed CLI documentation and examples, see the [CLI Documentation](CLI.md).
 
 
 ## Authentication

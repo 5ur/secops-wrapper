@@ -5,7 +5,7 @@ Command line entrypoint for SecOps CLI
 import argparse
 import sys
 
-from secops import SecOpsClient
+from secops import SecOpsClient, __version__
 from secops.chronicle import ChronicleClient
 from secops.cli.commands.alert import setup_alert_command
 from secops.cli.commands.case import setup_case_command
@@ -154,6 +154,10 @@ def _setup_client_core(
 def build_parser() -> argparse.ArgumentParser:
     """Build the parser."""
     parser = argparse.ArgumentParser(description="Google SecOps CLI")
+
+    parser.add_argument(
+        "--version", action="version", version=f"secops {__version__}"
+    )
 
     # Global arguments
     add_common_args(parser)

@@ -4,11 +4,8 @@ The Google SecOps SDK provides a comprehensive command-line interface (CLI) that
 
 ## Installation
 
-The CLI is automatically installed when you install the SecOps SDK:
-
-```bash
-pip install secops
-```
+[Install the fork wheel](RELEASE.md#install-or-roll-back). Run `secops --version`
+to check which release your shell uses.
 
 ## Authentication
 

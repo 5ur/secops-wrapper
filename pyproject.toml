@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "secops"
-version = "0.44.1"
+version = "0.44.1+5ur.1"
 description = "Python SDK for wrapping the Google SecOps API for common use cases"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -25,16 +25,17 @@ classifiers = [
     "Topic :: Security",
 ]
 dependencies = [
+    "requests>=2.25.1",
     "google-auth>=2.0.0",
     "google-auth-httplib2>=0.1.0",
     "google-api-python-client>=2.0.0",
 ]
 
 [project.urls]
-Homepage = "https://github.com/google/secops-wrapper"
-Documentation = "https://github.com/google/secops-wrapper#readme"
-Repository = "https://github.com/google/secops-wrapper.git"
-Issues = "https://github.com/google/secops-wrapper/issues"
+Homepage = "https://github.com/5ur/secops-wrapper"
+Documentation = "https://github.com/5ur/secops-wrapper#readme"
+Repository = "https://github.com/5ur/secops-wrapper.git"
+Upstream = "https://github.com/google/secops-wrapper"
 
 [project.optional-dependencies]
 test = [

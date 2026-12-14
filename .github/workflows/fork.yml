@@ -1,0 +1,108 @@
+name: Fork CI
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - run: |
+          python -m pip install --only-binary=:all: --require-hashes -r .github/build.txt
+          python -m hatchling build -t wheel
+          cd dist || exit 1
+          sha256sum ./*.whl > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheel
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  test:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.10', '3.11', '3.12', '3.13', '3.14', '3.15']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wheel
+          path: dist
+      - run: |
+          (cd dist && sha256sum --check SHA256SUMS)
+          python -m pip install --only-binary=:all: dist/*.whl pytest pytest-cov python-dotenv
+          python -m pip check
+          secops --version
+          python -m pytest -q -m 'not integration' --cov=secops --cov-fail-under=60 tests
+
+  verified:
+    name: Verified wheel
+    if: always()
+    needs: [build, test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.build.result }}" = success && test "${{ needs.test.result }}" = success
+
+  release:
+    if: needs.verified.result == 'success' && github.repository == '5ur/secops-wrapper' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: verified
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wheel
+          path: dist
+      - name: Publish a new version once
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          wheels=(*.whl)
+          [[ ${#wheels[@]} == 1 && ${wheels[0]} =~ ^secops-([0-9]+\.[0-9]+\.[0-9]+\+5ur\.[0-9]+)-py3-none-any\.whl$ ]] || exit 1
+          tag="v${BASH_REMATCH[1]}"
+          sha256sum "./${wheels[0]}" | cmp - SHA256SUMS
+          if draft=$(gh release view "${tag}" --json isDraft --jq '.isDraft' 2>/dev/null); then
+            [[ "${draft}" == false ]] || exit 1
+            gh release download "${tag}" --pattern SHA256SUMS --pattern "${wheels[0]}" --dir previous
+            if ! cmp SHA256SUMS previous/SHA256SUMS || ! cmp "${wheels[0]}" "previous/${wheels[0]}"; then
+              echo "::error::Release ${tag} differs. Check the build and bump the fork version."
+              exit 1
+            fi
+            echo "Verified existing release ${tag}"
+            exit 0
+          fi
+          refs=$(gh api "repos/${GH_REPO:?}/git/matching-refs/tags/${tag}" --jq 'length')
+          [[ "${refs}" == 0 ]] || exit 1
+          gh release create "${tag}" --target "${GITHUB_SHA:?}" --title "secops ${tag}" \
+            --notes "Tested build of ${GITHUB_SHA:?}. See RELEASE.md for installation." \
+            "${wheels[0]}" SHA256SUMS
