@@ -232,6 +232,11 @@ secops search raw-logs \
 
 ### Get Statistics
 
+JSON output keeps booleans as `true` or `false` and unsigned 64-bit values
+as decimal strings, including `"0"`. Use an exact integer parser for numeric
+sorting. A malformed boolean or unsigned value exits with status 1 and
+prints no partial results. See [statistics types](README.md#statistics-queries).
+
 Run statistical analyses on your data:
 
 ```bash

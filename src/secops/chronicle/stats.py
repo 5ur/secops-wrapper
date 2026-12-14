@@ -14,6 +14,7 @@
 #
 """Statistics functionality for Chronicle searches."""
 
+import re
 from datetime import datetime
 from typing import Any, TYPE_CHECKING
 
@@ -54,7 +55,8 @@ def get_stats(
         case_insensitive: Whether to perform case-insensitive search
                 (legacy parameter, not used by new API)
         max_attempts: Legacy parameter kept for backwards compatibility
-        query_dialect: Optional YL2 or SQL dialect; omitted preserves API default
+        query_dialect: Optional YL2 or SQL dialect. Uses the API default
+            when omitted.
 
     Returns:
         Dictionary with search statistics including columns, rows,
@@ -95,6 +97,58 @@ def get_stats(
     return process_stats_results(results["stats"])
 
 
+def _stats_value(value: dict[str, Any]) -> Any:
+    """Decode a StatsColumnValue identically in scalar and list cells."""
+    if not isinstance(value, dict) or len(value) > 1:
+        raise APIError("Invalid statistics value")
+    if "boolVal" in value:
+        flag = value["boolVal"]
+        if not isinstance(flag, bool):
+            raise APIError("Invalid statistics boolVal")
+        return flag
+    if "uint64Val" in value:
+        number = value["uint64Val"]
+        if (
+            not isinstance(number, str)
+            or not re.fullmatch(r"0|[1-9][0-9]{0,19}", number)
+            or int(number) >= 2**64
+        ):
+            raise APIError("Invalid statistics uint64Val")
+        # Preserve the API string even for small values. JSON numbers can round.
+        return number
+    if "stringVal" in value:
+        return value["stringVal"]
+    if "bytesVal" in value:
+        return value["bytesVal"]
+    try:
+        if "int64Val" in value:
+            return int(value["int64Val"])
+        if "doubleVal" in value:
+            return float(value["doubleVal"])
+        if "timestampVal" in value:
+            timestamp = value["timestampVal"].replace("Z", "+00:00")
+            return datetime.fromisoformat(timestamp)
+    except (AttributeError, TypeError, ValueError, OverflowError):
+        # The CLI prints exceptions. Conversion errors can include the input.
+        raise APIError("Invalid statistics value") from None
+    return None
+
+
+def _stats_cell(cell: dict[str, Any]) -> Any:
+    """Keep list ordering, including null slots and repeated values."""
+    if not isinstance(cell, dict) or len(cell) > 1:
+        raise APIError("Invalid statistics cell")
+    if "value" in cell:
+        return _stats_value(cell["value"])
+    if "list" in cell:
+        items = cell["list"]
+        entries = items.get("values", []) if isinstance(items, dict) else None
+        if not isinstance(entries, list):
+            raise APIError("Invalid statistics list")
+        return [_stats_value(item) for item in entries]
+    return None
+
+
 def process_stats_results(stats: dict[str, Any]) -> dict[str, Any]:
     """Process stats search results.
 
@@ -102,7 +156,8 @@ def process_stats_results(stats: dict[str, Any]) -> dict[str, Any]:
         stats: Stats search results from API
 
     Returns:
-        Processed statistics with columns, rows, and total_rows
+        Processed statistics with columns, rows, and total_rows.
+        Booleans stay bool and uint64 values stay exact decimal strings.
     """
     processed_results = {"total_rows": 0, "columns": [], "rows": []}
 
@@ -118,51 +173,9 @@ def process_stats_results(stats: dict[str, Any]) -> dict[str, Any]:
         col_name = col_data.get("column", "")
         columns.append(col_name)
 
-        # Process values for this column
-        values = []
-        for val_data in col_data.get("values", []):
-            # Handle regular single value cells
-            if "value" in val_data:
-                val = val_data["value"]
-                if "int64Val" in val:
-                    values.append(int(val["int64Val"]))
-                elif "doubleVal" in val:
-                    values.append(float(val["doubleVal"]))
-                elif "stringVal" in val:
-                    values.append(val["stringVal"])
-                elif "bytesVal" in val:
-                    values.append(val["bytesVal"])
-                elif "timestampVal" in val:
-                    values.append(
-                        datetime.fromisoformat(
-                            val["timestampVal"].replace("Z", "+00:00")
-                        )
-                    )
-                else:
-                    values.append(None)
-            # Handle list value cells (like those from array_distinct)
-            elif "list" in val_data and "values" in val_data["list"]:
-                list_values = []
-                for list_val in val_data["list"]["values"]:
-                    if "int64Val" in list_val:
-                        list_values.append(int(list_val["int64Val"]))
-                    elif "doubleVal" in list_val:
-                        list_values.append(float(list_val["doubleVal"]))
-                    elif "stringVal" in list_val:
-                        list_values.append(list_val["stringVal"])
-                    elif "bytesVal" in list_val:
-                        list_values.append(list_val["bytesVal"])
-                    elif "timestampVal" in list_val:
-                        list_values.append(
-                            datetime.fromisoformat(
-                                list_val["timestampVal"].replace("Z", "+00:00")
-                            )
-                        )
-                values.append(list_values)
-            else:
-                values.append(None)
-
-        column_data[col_name] = values
+        column_data[col_name] = [
+            _stats_cell(cell) for cell in col_data.get("values", [])
+        ]
 
     # Build result rows
     rows = []

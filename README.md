@@ -1270,6 +1270,16 @@ and the legacy client processor now share this behavior.
 
 ### Statistics Queries
 
+The SDK and `secops stats` keep [boolean and unsigned statistics](https://docs.cloud.google.com/chronicle/docs/reference/rest/v1alpha/projects.locations.instances/udmSearch#StatsColumnValue)
+in their API representation. `boolVal` is a boolean, including false.
+`uint64Val` is a decimal string, including `"0"`, so JSON consumers can
+distinguish adjacent values above 2⁵³. Use Python's `int(value)` for exact
+arithmetic. Signed `int64Val` continues to return an integer.
+
+Scalar and list cells use the same conversion. Lists retain null positions
+and duplicates. Invalid booleans and noncanonical or out-of-range unsigned
+values raise `APIError` before any rows are returned.
+
 Get statistics about network connections grouped by hostname:
 
 ```python
