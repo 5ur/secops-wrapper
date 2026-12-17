@@ -225,6 +225,7 @@ class SavedSearchTests(unittest.TestCase):
             "",
             ".",
             "..",
+            "a..b",
             "a/b",
             "a\\b",
             "%2f",
@@ -235,6 +236,8 @@ class SavedSearchTests(unittest.TestCase):
             None,
         ]
         for value in invalid:
+            with self.subTest(create=value), self.assertRaises(ValueError):
+                saved_search.create_saved_search(self.client, value, {"query": "x"})
             for field in ("user", "search_query_id", "column_set_id"):
                 with (
                     self.subTest(value=value, field=field),

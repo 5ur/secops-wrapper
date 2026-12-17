@@ -16,6 +16,7 @@
 
 import unittest
 import json
+import time
 
 from secops.chronicle import log_ingest
 
@@ -122,8 +123,39 @@ Details:       User logon successful
         xml_logs = """<?xml version="1.0"?><event id="1"><data>test1</data></event><?xml version="1.0"?><event id="2"><data>test2</data></event>"""
         result = log_ingest.split_xml_logs(xml_logs)
         self.assertEqual(len(result), 2)
-        self.assertIn('id="1"', result[0])
-        self.assertIn('id="2"', result[1])
+        self.assertEqual("".join(result), xml_logs)
+
+    def test_xml_splitter_preserves_nested_content(self):
+        first = (
+            '<event xmlns:x="urn:x"><x:data>ok</x:data>tail'
+            '<!-- </event> --><![CDATA[</event>]]><event/></event>'
+        )
+        second = '<event id="a>b"/>'
+        self.assertEqual(log_ingest.split_xml_logs(first + second), [first, second])
+
+    def test_xml_splitter_adjacent_elements(self):
+        """Test XML splitter separates adjacent root elements."""
+        result = log_ingest.split_xml_logs("<a>1</a>\n<b>2</b>")
+        self.assertEqual(result, ["<a>1</a>", "<b>2</b>"])
+
+    def test_xml_splitter_ignores_non_tag_angle_brackets(self):
+        """Test XML splitter skips '<' that does not start a tag."""
+        result = log_ingest.split_xml_logs("x < 5 <Event>ok</Event>")
+        self.assertEqual(result, ["<Event>ok</Event>"])
+
+    def test_xml_splitter_unclosed_tags_falls_back_to_lines(self):
+        """Test XML splitter falls back to line split when no closing tag."""
+        result = log_ingest.split_xml_logs("<Event>\n<Event>")
+        self.assertEqual(result, ["<Event>", "<Event>"])
+
+    def test_xml_splitter_unclosed_tags_is_linear(self):
+        """Splitting malformed XML with many unclosed tags runs in linear time."""
+        payload = "<Event>" * 40000  # ~280 KB; timed out at 20s+ with the old regex.
+        start = time.monotonic()
+        result = log_ingest.split_xml_logs(payload)
+        elapsed = time.monotonic() - start
+        self.assertEqual(result, [payload])  # line-split fallback
+        self.assertLess(elapsed, 1.0)
 
     def test_default_line_splitting(self):
         """Test that non-multi-line formats are split by newlines."""

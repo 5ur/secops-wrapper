@@ -17,9 +17,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           count=$(gh api "repos/${GITHUB_REPOSITORY:?}/compare/${GITHUB_SHA:?}...google:main?per_page=1" --jq '.ahead_by')
-          [[ "${count}" =~ ^[0-9]+$ ]] || exit 1
-          if (( count > 0 )); then
-            echo "::error::${count} new commits to review at https://github.com/${GITHUB_REPOSITORY:?}/compare/main...google:main"
+          if [[ ! ${count} =~ ^[0-9]+$ ]]; then
+            echo "::error::Google comparison did not return a commit count"
             exit 1
           fi
-          echo "Google main is included."
+          if (( count > 0 )); then
+            url="https://github.com/${GITHUB_REPOSITORY:?}/compare/${GITHUB_SHA:?}...google:main"
+            echo "::warning::Google is ahead by ${count} commits. Review ${url}"
+            echo "[Review ${count} Google commits](${url}) before merging." >> "${GITHUB_STEP_SUMMARY:?}"
+          else
+            echo "Google main is included." | tee -a "${GITHUB_STEP_SUMMARY:?}"
+          fi

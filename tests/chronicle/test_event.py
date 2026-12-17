@@ -8,6 +8,7 @@ import secops.chronicle as public_api
 from secops.chronicle import event
 from secops.chronicle.client import ChronicleClient
 from secops.chronicle.models import APIVersion
+from secops.chronicle.utils.url_utils import validate_request_url
 from secops.exceptions import APIError
 
 
@@ -34,6 +35,21 @@ class EventTests(unittest.TestCase):
                 self.assertIn("x-goog-api-client", call["headers"])
                 self.client.base_url.assert_called_with(APIVersion.V1)
         self.assertEqual(self.client.session.request.call_count, 2)
+
+    def test_encoded_slash_is_scoped_to_event_reads(self):
+        hosts = frozenset({"eu-chronicle.googleapis.com"})
+        base = f"{self.client.base_url()}/{self.client.instance_id}"
+        for url in (
+            f"{base}/rules/a%2Fb",
+            f"{base}/events/a%2Fb:delete",
+            f"{base}/events/a%252Fb",
+            f"{base}/events/a%2Fb.extra",
+            f"{base}/events/a%2Fb/other",
+            f"{base}/events/a%2Fb".replace("/v1/", "/v1alpha/"),
+            f"{base}/events/a%2Fb".replace("googleapis.com", "example.com"),
+        ):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                validate_request_url(url, allowed_hosts=hosts)
 
     def test_invalid_input_never_makes_a_request(self):
         for value in [None, 1, [], "", "a b", "a\nb", "a%b", "../x", "x?y=1", "https://other.invalid/x"]:

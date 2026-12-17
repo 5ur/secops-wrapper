@@ -7,7 +7,7 @@ In an empty directory, with the intended virtual environment active, download
 its wheel and checksum. Use the same steps with an earlier tag to roll back.
 
 ```sh
-gh release download 'v0.44.1+5ur.1' --repo 5ur/secops-wrapper --pattern '*.whl' --pattern SHA256SUMS &&
+gh release download 'v0.44.2+5ur.1' --repo 5ur/secops-wrapper --pattern '*.whl' --pattern SHA256SUMS &&
 shasum -a 256 -c SHA256SUMS &&
 python -m pip install ./*.whl &&
 python -m pip check &&
@@ -24,6 +24,8 @@ the wheel using the [build steps](.github/workflows/fork.yml) and the hashed
 
 [Google upstream](https://github.com/5ur/secops-wrapper/actions/workflows/upstream.yml)
 checks daily for commits missing from this fork. It only compares history.
+New commits produce a warning and a review link in the run summary. Check
+the summary even on green runs. A failed comparison needs investigation.
 Review the linked changes and any new dependencies, permissions and workflows
 before pushing code. Keep fork automation and the downstream version policy.
 

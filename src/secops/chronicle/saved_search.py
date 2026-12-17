@@ -49,7 +49,8 @@ def _segment(value: str, field: str) -> str:
     if (
         not isinstance(value, str)
         or not re.fullmatch(r"[A-Za-z0-9_.@+~=-]+", value)
-        or value in {".", ".."}
+        or value == "."
+        or ".." in value
     ):
         raise ValueError(f"{field} must be a single resource path segment")
     return quote(value, safe="")

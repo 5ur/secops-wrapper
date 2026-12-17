@@ -8,7 +8,6 @@ import tempfile
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from unittest.mock import patch
 
 
@@ -1872,9 +1871,10 @@ def test_cli_config_lifecycle(cli_env):
     """Test config set, view, and clear commands."""
     # Create temp directory for config file
     with tempfile.TemporaryDirectory() as temp_dir:
-        # Override the CONFIG_DIR and CONFIG_FILE with temp directory
-        with patch("secops.cli.constants.CONFIG_DIR", Path(temp_dir)), patch(
-            "secops.cli.constants.CONFIG_FILE", Path(temp_dir) / "config.json"
+        # The CLI resolves config paths in each subprocess.
+        with patch.dict(
+            cli_env, HOME=temp_dir, USERPROFILE=temp_dir,
+            SECOPS_LOCAL_CONFIG_DIR=os.path.join(temp_dir, "local"),
         ):
 
             # 1. Set configuration - standard parameters
@@ -1949,23 +1949,7 @@ def test_cli_config_lifecycle(cli_env):
             assert "2023-01-02T00:00:00Z" in view_result.stdout
             assert "48" in view_result.stdout
 
-            # 4. Run a command that should use the configuration
-            search_cmd = [
-                "secops",
-                "search",
-                "--query",
-                'metadata.event_type = "NETWORK_CONNECTION"',
-                "--max-events",
-                "1",
-            ]
-
-            search_result = subprocess.run(
-                search_cmd, env=cli_env, capture_output=True, text=True
-            )
-
-            # This might fail if the test credentials don't work, so we'll just check that it tried to use them
-
-            # 5. Clear configuration
+            # 4. Clear configuration
             clear_cmd = ["secops", "config", "clear"]
 
             clear_result = subprocess.run(
@@ -1976,7 +1960,7 @@ def test_cli_config_lifecycle(cli_env):
             assert clear_result.returncode == 0
             assert "Configuration cleared" in clear_result.stdout
 
-            # 6. View again to confirm it's cleared
+            # 5. View again to confirm it's cleared
             view_cmd = ["secops", "config", "view"]
 
             view_result = subprocess.run(
